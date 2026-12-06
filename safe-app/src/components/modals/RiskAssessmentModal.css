@@ -18,6 +18,8 @@
   .risk-body {
     flex-direction: row;
     gap: 1.5rem;
+    overflow: visible;
+    align-items: flex-start;
   }
 }
 
@@ -67,7 +69,9 @@
     border-right: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
   }
 
   .sidebar-progress-header {

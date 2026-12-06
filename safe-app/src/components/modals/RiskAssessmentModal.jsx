@@ -79,11 +79,18 @@ const RiskAssessmentModal = () => {
   const cameraInputRef = useRef(null);
   const contentRef = useRef(null);
 
-  // Scroll to top of content area whenever step changes
+  // Scroll to top of modal container & content area whenever step changes
   useEffect(() => {
-    if (contentRef.current) {
-      contentRef.current.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+    const scrollToTop = () => {
+      if (contentRef.current) {
+        contentRef.current.scrollTop = 0;
+        const modalContainer = contentRef.current.closest('.modal-container');
+        if (modalContainer) {
+          modalContainer.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
+    };
+    requestAnimationFrame(scrollToTop);
     setStepWarning(null);
   }, [step]);
 
