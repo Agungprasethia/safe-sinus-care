@@ -220,7 +220,46 @@ const RiskAssessmentModal = () => {
     alert('Assessment saved successfully! You can view it in the History Scan section.');
   };
 
-  const generatePDF = () => {
+  const loadImageForPDF = (src) => {
+    return new Promise((resolve) => {
+      if (!src) {
+        resolve(null);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 800;
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve({
+            dataUrl: canvas.toDataURL('image/jpeg', 0.85),
+            width: w,
+            height: h
+          });
+        } catch (err) {
+          console.error('Failed to process mucus image for PDF:', err);
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  };
+
+  const generatePDF = async () => {
     const sScore = calcSymptomsPoints();
     const lScore = calcLifestylePoints();
     const eScore = calcEnvPoints();
@@ -331,6 +370,37 @@ const RiskAssessmentModal = () => {
     y += 4;
     addLine();
 
+    // ── Uploaded Mucus Photo ──
+    if (answers.mucusPreview) {
+      const imgInfo = await loadImageForPDF(answers.mucusPreview);
+      if (imgInfo) {
+        const maxPdfW = 70;
+        const maxPdfH = 55;
+        const scale = Math.min(maxPdfW / imgInfo.width, maxPdfH / imgInfo.height);
+        const drawW = imgInfo.width * scale;
+        const drawH = imgInfo.height * scale;
+
+        if (y + drawH + 24 > 275) {
+          doc.addPage();
+          y = 20;
+        }
+
+        addText('Uploaded Mucus Photo', 14, 'bold', [37, 99, 235]);
+        if (answers.mucusResult) {
+          const detectedLabel = answers.mucusResult.isGreyZone && answers.mucusColor
+            ? answers.mucusColor.label
+            : answers.mucusResult.detectedColor.label;
+          addText(`Detected Color: ${detectedLabel}`, 10, 'normal', [71, 85, 105]);
+        }
+        y += 2;
+        doc.setDrawColor(226, 232, 240);
+        doc.roundedRect(margin - 1, y - 1, drawW + 2, drawH + 2, 2, 2, 'S');
+        doc.addImage(imgInfo.dataUrl, 'JPEG', margin, y, drawW, drawH);
+        y += drawH + 8;
+        addLine();
+      }
+    }
+
     // ── Symptom Answers ──
     addText('Symptom Responses', 14, 'bold', [37, 99, 235]);
     y += 1;
@@ -375,8 +445,8 @@ const RiskAssessmentModal = () => {
     return { doc, now };
   };
 
-  const downloadResult = () => {
-    const { doc, now } = generatePDF();
+  const downloadResult = async () => {
+    const { doc, now } = await generatePDF();
     doc.save(`SAFE_Assessment_${now.toISOString().slice(0, 10)}.pdf`);
   };
 
