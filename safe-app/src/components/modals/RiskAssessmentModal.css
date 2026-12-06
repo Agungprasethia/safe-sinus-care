@@ -333,6 +333,26 @@
   justify-content: flex-end;
 }
 
+.skip-mucus-wrapper {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1.5rem;
+}
+
+.skip-mucus-btn {
+  width: 100%;
+  max-width: 340px;
+  justify-content: center;
+  border-style: dashed;
+  color: var(--text-light);
+}
+
+.skip-mucus-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background-color: rgba(37, 99, 235, 0.05);
+}
+
 .questions-list {
   display: flex;
   flex-direction: column;

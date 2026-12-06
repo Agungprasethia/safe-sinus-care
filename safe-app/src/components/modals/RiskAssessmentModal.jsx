@@ -67,7 +67,8 @@ const RiskAssessmentModal = () => {
     mucusColor: null,
     mucusImage: null,
     mucusPreview: null,
-    mucusResult: null
+    mucusResult: null,
+    mucusSkipped: false
   });
   const [isScanningMucus, setIsScanningMucus] = useState(false);
   const [mucusScanError, setMucusScanError] = useState(null);
@@ -104,14 +105,13 @@ const RiskAssessmentModal = () => {
   };
 
   const STEPS = ["Symptoms", "Lifestyle", "Environment", "Mucus Scan", "Results"];
-  const totalAnswered = Object.keys(answers.symptoms).length + Object.keys(answers.lifestyle).length + Object.keys(answers.environmental).length + (answers.mucusResult ? 1 : 0);
+  const totalAnswered = Object.keys(answers.symptoms).length + Object.keys(answers.lifestyle).length + Object.keys(answers.environmental).length + ((answers.mucusResult || answers.mucusSkipped) ? 1 : 0);
   const totalQuestions = SYMPTOMS.length + LIFESTYLE_QUESTIONS.length + ENVIRONMENTAL.length + 1;
   const progressPercentage = (totalAnswered / totalQuestions) * 100;
 
   const isStep1Complete = Object.keys(answers.symptoms).length === SYMPTOMS.length;
   const isStep2Complete = Object.keys(answers.lifestyle).length === LIFESTYLE_QUESTIONS.length;
   const isStep3Complete = Object.keys(answers.environmental).length === ENVIRONMENTAL.length;
-  const isStep4Complete = answers.mucusResult !== null;
 
   const handleSelectSymptom = (index, answer) => {
     setAnswers(prev => ({ ...prev, symptoms: { ...prev.symptoms, [index]: answer } }));
@@ -190,7 +190,7 @@ const RiskAssessmentModal = () => {
     const finalScore = calcFinalScore();
     const classification = getClassification();
     const now = new Date();
-    let finalMucusLabel = null;
+    let finalMucusLabel = answers.mucusSkipped ? 'Skipped by user' : null;
     if (answers.mucusResult) {
       finalMucusLabel = answers.mucusResult.isGreyZone && answers.mucusColor 
         ? answers.mucusColor.label 
@@ -342,6 +342,8 @@ const RiskAssessmentModal = () => {
         ? answers.mucusColor.label
         : answers.mucusResult.detectedColor.label;
       scores.push({ label: `Mucus Color (${finalMucusLabel})`, score: mScore, max: 2 });
+    } else if (answers.mucusSkipped) {
+      scores.push({ label: 'Mucus Color (Skipped)', score: 0, max: 2 });
     }
 
     scores.forEach(({ label, score, max }) => {
@@ -454,7 +456,7 @@ const RiskAssessmentModal = () => {
     const finalScore = calcFinalScore();
     const classification = getClassification();
     const now = new Date();
-    let finalMucusLabel = null;
+    let finalMucusLabel = answers.mucusSkipped ? 'Skipped by user' : null;
     if (answers.mucusResult) {
       finalMucusLabel = answers.mucusResult.isGreyZone && answers.mucusColor 
         ? answers.mucusColor.label 
@@ -491,7 +493,7 @@ const RiskAssessmentModal = () => {
       const finalScore = calcFinalScore();
       const classification = getClassification();
       const now = new Date();
-      let finalMucusLabel = null;
+      let finalMucusLabel = answers.mucusSkipped ? 'Skipped by user' : null;
       if (answers.mucusResult) {
         finalMucusLabel = answers.mucusResult.isGreyZone && answers.mucusColor 
           ? answers.mucusColor.label 
@@ -545,8 +547,23 @@ const RiskAssessmentModal = () => {
       mucusColor: null,
       mucusImage: null,
       mucusPreview: null,
-      mucusResult: null
+      mucusResult: null,
+      mucusSkipped: false
     });
+  };
+
+  const handleSkipMucus = () => {
+    setAnswers(prev => ({
+      ...prev,
+      mucusColor: null,
+      mucusImage: null,
+      mucusPreview: null,
+      mucusResult: null,
+      mucusSkipped: true
+    }));
+    setMucusScanError(null);
+    setStepWarning(null);
+    setStep(5);
   };
 
   const symptomsScore = calcSymptomsPoints();
@@ -581,7 +598,7 @@ const RiskAssessmentModal = () => {
     
     try {
       const result = await analyzeMucusColorImage(answers.mucusImage, answers.mucusColor, { symptoms: answers.symptoms });
-      setAnswers(prev => ({ ...prev, mucusResult: result }));
+      setAnswers(prev => ({ ...prev, mucusResult: result, mucusSkipped: false }));
     } catch (err) {
       setMucusScanError(err.message || 'Scan failed.');
     } finally {
@@ -877,6 +894,18 @@ const RiskAssessmentModal = () => {
               </div>
             )}
 
+            {!answers.mucusResult && (
+              <div className="skip-mucus-wrapper">
+                <button
+                  type="button"
+                  className="btn btn-outline skip-mucus-btn"
+                  onClick={handleSkipMucus}
+                >
+                  Continue Without Mucus Color Scan <ChevronRight size={18} />
+                </button>
+              </div>
+            )}
+
             <div className="slide-actions">
               <button className="btn btn-outline" onClick={() => setStep(3)}>
                 <ChevronLeft size={20} /> Previous
@@ -884,8 +913,8 @@ const RiskAssessmentModal = () => {
               <button 
                 className="btn btn-primary" 
                 onClick={() => {
-                  if (!isStep4Complete) {
-                    setStepWarning('Please complete the mucus color scan before viewing results.');
+                  if (!answers.mucusResult) {
+                    setStepWarning('Please complete the mucus color scan or click "Continue Without Mucus Color Scan".');
                     return;
                   }
                   setStep(5);
@@ -951,13 +980,21 @@ const RiskAssessmentModal = () => {
                   </div>
                   <div className="progress-container"><div className="progress-bar" style={{width: `${(envScore/28)*100}%`, backgroundColor: 'var(--primary)'}}></div></div>
                 </div>
-                {answers.mucusResult && (
+                {answers.mucusResult ? (
                   <div className="score-card card">
                     <div className="score-header">
                       <h4>Mucus Color Scan</h4>
                       <span className="score-badge" style={{backgroundColor: 'var(--primary)', color: 'white'}}>{mucusScore} / 2</span>
                     </div>
                     <div className="progress-container"><div className="progress-bar" style={{width: `${(mucusScore/2)*100}%`, backgroundColor: 'var(--primary)'}}></div></div>
+                  </div>
+                ) : answers.mucusSkipped && (
+                  <div className="score-card card">
+                    <div className="score-header">
+                      <h4>Mucus Color Scan</h4>
+                      <span className="score-badge" style={{backgroundColor: 'var(--text-light)', color: 'white'}}>Skipped</span>
+                    </div>
+                    <p style={{fontSize: '0.8125rem', color: 'var(--text-light)', margin: '0.5rem 0 0'}}>Skipped by user (0 / 2 pts).</p>
                   </div>
                 )}
               </div>
