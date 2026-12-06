@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { ChevronRight, ChevronLeft, CheckCircle2, Download, RefreshCcw, Save, Camera, Upload, Droplet, X, AlertTriangle, Info, Search, RefreshCw, Mail, MessageCircle } from 'lucide-react';
+import { ChevronRight, ChevronLeft, CheckCircle2, Download, RefreshCcw, Save, Camera, Upload, Droplet, X, AlertTriangle, Info, Search, RefreshCw, Mail, MessageCircle, Check } from 'lucide-react';
 import './RiskAssessmentModal.css';
 import { analyzeMucusColorImage, MUCUS_COLORS } from './MucusLogic';
 import { jsPDF } from 'jspdf';
@@ -108,6 +108,46 @@ const RiskAssessmentModal = () => {
   const totalAnswered = Object.keys(answers.symptoms).length + Object.keys(answers.lifestyle).length + Object.keys(answers.environmental).length + ((answers.mucusResult || answers.mucusSkipped) ? 1 : 0);
   const totalQuestions = SYMPTOMS.length + LIFESTYLE_QUESTIONS.length + ENVIRONMENTAL.length + 1;
   const progressPercentage = (totalAnswered / totalQuestions) * 100;
+
+  const getStepMeta = (index) => {
+    switch (index) {
+      case 0: {
+        const count = Object.keys(answers.symptoms).length;
+        return {
+          subLabel: `${count}/${SYMPTOMS.length} answered`,
+          fillPercent: (count / SYMPTOMS.length) * 100
+        };
+      }
+      case 1: {
+        const count = Object.keys(answers.lifestyle).length;
+        return {
+          subLabel: `${count}/${LIFESTYLE_QUESTIONS.length} answered`,
+          fillPercent: (count / LIFESTYLE_QUESTIONS.length) * 100
+        };
+      }
+      case 2: {
+        const count = Object.keys(answers.environmental).length;
+        return {
+          subLabel: `${count}/${ENVIRONMENTAL.length} answered`,
+          fillPercent: (count / ENVIRONMENTAL.length) * 100
+        };
+      }
+      case 3: {
+        const done = Boolean(answers.mucusResult || answers.mucusSkipped);
+        const partial = Boolean(answers.mucusImage || answers.mucusColor);
+        return {
+          subLabel: answers.mucusResult ? 'Scanned' : answers.mucusSkipped ? 'Skipped' : 'Optional scan',
+          fillPercent: done ? 100 : partial ? 50 : 0
+        };
+      }
+      case 4:
+      default:
+        return {
+          subLabel: step === 5 ? 'Report ready' : 'Final report',
+          fillPercent: step === 5 ? 100 : 0
+        };
+    }
+  };
 
   const isStep1Complete = Object.keys(answers.symptoms).length === SYMPTOMS.length;
   const isStep2Complete = Object.keys(answers.lifestyle).length === LIFESTYLE_QUESTIONS.length;
@@ -608,29 +648,53 @@ const RiskAssessmentModal = () => {
 
   return (
     <div className="risk-modal">
-      {/* Progress bar at top */}
-      <div className="risk-progress-top">
-        <div className="progress-container">
-          <div className="progress-bar" style={{ width: `${progressPercentage}%` }}></div>
-        </div>
-        <div className="progress-text">{Math.round(progressPercentage)}% Complete</div>
-      </div>
-
       {/* Sidebar + Content Layout */}
       <div className="risk-body">
-        {/* Sidebar Steps */}
+        {/* Combined Progress + Vertical Phase Stepper */}
         <div className="risk-sidebar">
+          <div className="sidebar-progress-header">
+            <div className="sidebar-progress-meta">
+              <span className="sidebar-phase-badge">Phase {step} of {STEPS.length}</span>
+              <span className="sidebar-progress-percent">{Math.round(progressPercentage)}% Complete</span>
+            </div>
+            <div className="progress-container sidebar-progress-bar">
+              <div className="progress-bar" style={{ width: `${progressPercentage}%` }}></div>
+            </div>
+          </div>
+
           <div className="steps-indicator">
-            {STEPS.map((s, i) => (
-              <div 
-                key={i} 
-                className={`step-item ${step > i ? 'completed' : ''} ${step === i + 1 ? 'current' : ''} ${i + 1 > step ? 'locked' : ''}`}
-                onClick={() => { if (i + 1 <= step) setStep(i + 1); }}
-              >
-                <div className="step-number">{i + 1}</div>
-                <div className="step-label">{s}</div>
-              </div>
-            ))}
+            {STEPS.map((s, i) => {
+              const isCompleted = i + 1 < step;
+              const isCurrent = step === i + 1;
+              const isLocked = i + 1 > step;
+              const { subLabel, fillPercent } = getStepMeta(i);
+
+              return (
+                <div
+                  key={i}
+                  className={`step-item ${isCompleted ? 'completed' : ''} ${isCurrent ? 'current' : ''} ${isLocked ? 'locked' : ''}`}
+                  onClick={() => { if (i + 1 <= step) setStep(i + 1); }}
+                >
+                  <div className="step-track-col">
+                    <div className="step-number">
+                      {isCompleted ? <Check size={14} strokeWidth={3} /> : i + 1}
+                    </div>
+                    {i < STEPS.length - 1 && (
+                      <div className="step-connector" aria-hidden="true">
+                        <div
+                          className={`step-connector-fill ${isCompleted ? 'done' : ''}`}
+                          style={{ height: isCompleted ? '100%' : isCurrent ? `${fillPercent}%` : '0%' }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <div className="step-text-col">
+                    <div className="step-label">{s}</div>
+                    <div className="step-sublabel">{subLabel}</div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 

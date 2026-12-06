@@ -4,12 +4,7 @@
   height: 100%;
 }
 
-/* ── Progress bar at the very top ── */
-.risk-progress-top {
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 0;
-}
+/* Removed separate top bar — progress is integrated into sidebar */
 
 /* ── Body: sidebar + content ── */
 .risk-body {
@@ -26,20 +21,60 @@
   }
 }
 
-/* ── Sidebar (step indicators) ── */
+/* ── Sidebar (combined progress + vertical phase stepper) ── */
 .risk-sidebar {
   flex-shrink: 0;
-  padding: 0.75rem 0;
+  padding: 0.5rem 0 0.75rem;
   border-bottom: 1px solid var(--border);
+}
+
+.sidebar-progress-header {
+  margin-bottom: 0.75rem;
+  padding-right: 2.25rem; /* Prevent overlap with modal close button on mobile */
+}
+
+.sidebar-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.sidebar-phase-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sidebar-progress-percent {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-light);
+}
+
+.sidebar-progress-bar {
+  height: 6px;
 }
 
 @media (min-width: 768px) {
   .risk-sidebar {
-    width: 180px;
-    padding: 1rem 0;
+    width: 220px;
+    padding: 0.75rem 1.25rem 1rem 0;
     border-bottom: none;
     border-right: 1px solid var(--border);
-    padding-right: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .sidebar-progress-header {
+    padding-right: 0;
+    padding-bottom: 1rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
   }
 }
 
@@ -53,7 +88,8 @@
 @media (min-width: 768px) {
   .steps-indicator {
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 0;
+    flex: 1;
     overflow-x: visible;
   }
 }
@@ -61,21 +97,95 @@
 .step-item {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
-  padding: 0.5rem 0.75rem;
+  gap: 0.5rem;
+  padding: 0.4rem 0.625rem;
   border-radius: 8px;
   cursor: pointer;
   transition: background-color 0.2s, color 0.2s;
   white-space: nowrap;
-  min-height: 40px;
+  min-height: 38px;
+}
+
+.step-track-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.step-connector {
+  display: none;
+}
+
+.step-text-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.step-sublabel {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .step-item {
+    align-items: stretch;
+    gap: 0.75rem;
+    padding: 0.35rem 0.625rem;
+    white-space: normal;
+    min-height: 0;
+  }
+
+  .step-connector {
+    display: block;
+    width: 3px;
+    flex: 1;
+    min-height: 26px;
+    margin: 4px 0;
+    border-radius: 999px;
+    background-color: var(--border, #e2e8f0);
+    overflow: hidden;
+  }
+
+  .step-connector-fill {
+    width: 100%;
+    background-color: var(--primary, #2563EB);
+    border-radius: 999px;
+    transition: height 0.3s ease, background-color 0.3s ease;
+  }
+
+  .step-connector-fill.done {
+    background-color: var(--success, #22c55e);
+  }
+
+  .step-text-col {
+    padding-top: 3px;
+    padding-bottom: 14px;
+  }
+
+  .step-item:last-child .step-text-col {
+    padding-bottom: 4px;
+  }
+
+  .step-sublabel {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--text-light);
+    margin-top: 2px;
+  }
+
+  .step-item.current .step-sublabel {
+    color: var(--primary);
+    font-weight: 500;
+  }
 }
 
 .step-item:hover {
-  background-color: var(--card-hover, rgba(99, 102, 241, 0.06));
+  background-color: var(--card-hover, rgba(37, 99, 235, 0.06));
 }
 
 .step-item.current {
-  background-color: rgba(99, 102, 241, 0.1);
+  background-color: rgba(37, 99, 235, 0.09);
 }
 
 .step-number {
@@ -96,7 +206,7 @@
 .step-item.current .step-number {
   background-color: var(--primary);
   color: #fff;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
 }
 
 .step-item.completed .step-number {
@@ -108,7 +218,7 @@
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--text-light);
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .step-item.current .step-label {
@@ -118,6 +228,7 @@
 
 .step-item.completed .step-label {
   color: var(--success, #22c55e);
+  font-weight: 600;
 }
 
 .step-item.locked {
@@ -198,7 +309,7 @@
 
 /* Hide step labels on very small screens, show just numbers */
 @media (max-width: 479px) {
-  .step-item .step-label {
+  .step-item .step-text-col {
     display: none;
   }
   .step-item {
