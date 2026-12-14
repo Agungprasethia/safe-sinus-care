@@ -2,8 +2,8 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { ChevronRight, ChevronLeft, CheckCircle2, Download, RefreshCcw, Save, Camera, Upload, Droplet, X, AlertTriangle, Info, Search, RefreshCw, Mail, MessageCircle, Check } from 'lucide-react';
 import './RiskAssessmentModal.css';
 import { analyzeMucusColorImage, MUCUS_COLORS } from './MucusLogic';
-import { jsPDF } from 'jspdf';
 import { sendAssessmentEmail, sendAssessmentWhatsApp } from './emailHelper';
+import { generateAssessmentPDF, loadImageForPDF } from './pdfHelper';
 
 
 
@@ -232,7 +232,7 @@ const RiskAssessmentModal = () => {
     return calcFinalScore() >= 114 ? 'var(--danger)' : 'var(--success)';
   };
 
-  const saveAssessment = () => {
+  const saveAssessment = async () => {
     const finalScore = calcFinalScore();
     const classification = getClassification();
     const now = new Date();
@@ -242,6 +242,17 @@ const RiskAssessmentModal = () => {
         ? answers.mucusColor.label 
         : answers.mucusResult.detectedColor.label;
     }
+
+    // Compress uploaded mucus photo into a lightweight JPEG data URL for localStorage persistence
+    const savedPhoto = answers.mucusPreview
+      ? await loadImageForPDF(answers.mucusPreview, 500, 0.72)
+      : null;
+
+    const responses = {
+      symptoms: SYMPTOMS.map((label, i) => ({ label, answer: answers.symptoms[i] || 'Not answered' })),
+      lifestyle: LIFESTYLE_QUESTIONS.map((q, i) => ({ label: q.question, answer: answers.lifestyle[i] || 'Not answered' })),
+      environmental: ENVIRONMENTAL.map((label, i) => ({ label, answer: answers.environmental[i] || 'Not answered' }))
+    };
     
     const newEntry = {
       id: Date.now(),
@@ -256,243 +267,52 @@ const RiskAssessmentModal = () => {
         environmental: calcEnvPoints(),
         mucus: calcMucusPoints()
       },
-      mucusColorLabel: finalMucusLabel
+      mucusColorLabel: finalMucusLabel,
+      mucusPhotoDataUrl: savedPhoto?.dataUrl || null,
+      responses
     };
 
     const existingHistory = JSON.parse(localStorage.getItem('sinus_assessment_history') || '[]');
     const updatedHistory = [newEntry, ...existingHistory];
-    localStorage.setItem('sinus_assessment_history', JSON.stringify(updatedHistory));
+    try {
+      localStorage.setItem('sinus_assessment_history', JSON.stringify(updatedHistory));
+    } catch (err) {
+      // Fallback without photo if localStorage quota is exceeded
+      const { mucusPhotoDataUrl, ...entryWithoutPhoto } = newEntry;
+      localStorage.setItem('sinus_assessment_history', JSON.stringify([entryWithoutPhoto, ...existingHistory]));
+    }
 
     alert('Assessment saved successfully! You can view it in the History Scan section.');
   };
 
-  const loadImageForPDF = (src) => {
-    return new Promise((resolve) => {
-      if (!src) {
-        resolve(null);
-        return;
-      }
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const maxDim = 800;
-          let w = img.naturalWidth || img.width;
-          let h = img.naturalHeight || img.height;
-          if (w > maxDim || h > maxDim) {
-            const ratio = Math.min(maxDim / w, maxDim / h);
-            w = Math.round(w * ratio);
-            h = Math.round(h * ratio);
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, w, h);
-          ctx.drawImage(img, 0, 0, w, h);
-          resolve({
-            dataUrl: canvas.toDataURL('image/jpeg', 0.85),
-            width: w,
-            height: h
-          });
-        } catch (err) {
-          console.error('Failed to process mucus image for PDF:', err);
-          resolve(null);
-        }
-      };
-      img.onerror = () => resolve(null);
-      img.src = src;
-    });
-  };
-
-  const generatePDF = async () => {
-    const sScore = calcSymptomsPoints();
-    const lScore = calcLifestylePoints();
-    const eScore = calcEnvPoints();
-    const mScore = calcMucusPoints();
-    const finalScore = calcFinalScore();
-    const classification = getClassification();
+  const downloadResult = async () => {
     const now = new Date();
-    const dateStr = now.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-    const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-
-    const doc = new jsPDF();
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const margin = 20;
-    const contentWidth = pageWidth - margin * 2;
-    let y = 20;
-
-    // Helper: add text and auto-advance Y, with page-break support
-    const addText = (text, size = 10, style = 'normal', color = [30, 41, 59]) => {
-      doc.setFontSize(size);
-      doc.setFont('helvetica', style);
-      doc.setTextColor(...color);
-      const lines = doc.splitTextToSize(text, contentWidth);
-      if (y + lines.length * size * 0.5 > 275) {
-        doc.addPage();
-        y = 20;
-      }
-      doc.text(lines, margin, y);
-      y += lines.length * size * 0.45 + 2;
-    };
-
-    const addLine = () => {
-      doc.setDrawColor(226, 232, 240);
-      doc.line(margin, y, pageWidth - margin, y);
-      y += 6;
-    };
-
-    // ── Header ──
-    doc.setFillColor(37, 99, 235);
-    doc.rect(0, 0, pageWidth, 40, 'F');
-    doc.setFontSize(22);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(255, 255, 255);
-    doc.text('S.A.F.E.', margin, 18);
-    doc.setFontSize(11);
-    doc.setFont('helvetica', 'normal');
-    doc.text('Sinus Assessment & Prevention Ecosystem', margin, 26);
-    doc.setFontSize(9);
-    doc.text(`Report generated: ${dateStr} at ${timeStr}`, margin, 34);
-    y = 52;
-
-    // ── Classification Banner ──
-    const isSinus = classification === 'SINUS';
-    doc.setFillColor(isSinus ? 254 : 240, isSinus ? 226 : 253, isSinus ? 226 : 244);
-    doc.roundedRect(margin, y - 6, contentWidth, 28, 3, 3, 'F');
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(100, 116, 139);
-    doc.text('CLASSIFICATION', margin + 8, y + 2);
-    doc.setFontSize(18);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(isSinus ? 239 : 34, isSinus ? 68 : 197, isSinus ? 68 : 94);
-    doc.text(classification, margin + 8, y + 14);
-    doc.setFontSize(12);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(30, 41, 59);
-    doc.text(`Final Score: ${finalScore} / 195`, pageWidth - margin - 8, y + 10, { align: 'right' });
-    y += 32;
-
-    // ── Score Breakdown ──
-    addText('Score Breakdown', 14, 'bold', [37, 99, 235]);
-    y += 2;
-
-    const scores = [
-      { label: 'Clinical Symptoms', score: sScore, max: 150 },
-      { label: 'Lifestyle Factors', score: lScore, max: 15 },
-      { label: 'Environmental Factors', score: eScore, max: 28 }
-    ];
+    let finalMucusLabel = null;
     if (answers.mucusResult) {
-      const finalMucusLabel = answers.mucusResult.isGreyZone && answers.mucusColor
+      finalMucusLabel = answers.mucusResult.isGreyZone && answers.mucusColor
         ? answers.mucusColor.label
         : answers.mucusResult.detectedColor.label;
-      scores.push({ label: `Mucus Color (${finalMucusLabel})`, score: mScore, max: 2 });
     }
 
-    scores.forEach(({ label, score, max }) => {
-      doc.setFontSize(10);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(71, 85, 105);
-      doc.text(label, margin, y);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(30, 41, 59);
-      doc.text(`${score} / ${max}`, pageWidth - margin, y, { align: 'right' });
-
-      // Progress bar
-      y += 4;
-      const barWidth = contentWidth;
-      const barHeight = 5;
-      const fillPercent = Math.min(score / max, 1);
-      doc.setFillColor(226, 232, 240);
-      doc.roundedRect(margin, y, barWidth, barHeight, 2, 2, 'F');
-      if (fillPercent > 0) {
-        doc.setFillColor(37, 99, 235);
-        doc.roundedRect(margin, y, barWidth * fillPercent, barHeight, 2, 2, 'F');
-      }
-      y += 10;
+    const doc = await generateAssessmentPDF({
+      dateStr: now.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
+      timeStr: now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+      classification: getClassification(),
+      finalScore: calcFinalScore(),
+      maxScore: 195,
+      scores: {
+        symptoms: calcSymptomsPoints(),
+        lifestyle: calcLifestylePoints(),
+        environmental: calcEnvPoints(),
+        mucus: answers.mucusResult ? calcMucusPoints() : undefined
+      },
+      mucusColorLabel: finalMucusLabel,
+      mucusImageSrc: answers.mucusPreview,
+      symptomResponses: SYMPTOMS.map((label, i) => ({ label, answer: answers.symptoms[i] || 'Not answered' })),
+      lifestyleResponses: LIFESTYLE_QUESTIONS.map((q, i) => ({ label: q.question, answer: answers.lifestyle[i] || 'Not answered' })),
+      environmentalResponses: ENVIRONMENTAL.map((label, i) => ({ label, answer: answers.environmental[i] || 'Not answered' }))
     });
 
-    y += 4;
-    addLine();
-
-    // ── Uploaded Mucus Photo ──
-    if (answers.mucusPreview) {
-      const imgInfo = await loadImageForPDF(answers.mucusPreview);
-      if (imgInfo) {
-        const maxPdfW = 70;
-        const maxPdfH = 55;
-        const scale = Math.min(maxPdfW / imgInfo.width, maxPdfH / imgInfo.height);
-        const drawW = imgInfo.width * scale;
-        const drawH = imgInfo.height * scale;
-
-        if (y + drawH + 24 > 275) {
-          doc.addPage();
-          y = 20;
-        }
-
-        addText('Uploaded Mucus Photo', 14, 'bold', [37, 99, 235]);
-        if (answers.mucusResult) {
-          const detectedLabel = answers.mucusResult.isGreyZone && answers.mucusColor
-            ? answers.mucusColor.label
-            : answers.mucusResult.detectedColor.label;
-          addText(`Detected Color: ${detectedLabel}`, 10, 'normal', [71, 85, 105]);
-        }
-        y += 2;
-        doc.setDrawColor(226, 232, 240);
-        doc.roundedRect(margin - 1, y - 1, drawW + 2, drawH + 2, 2, 2, 'S');
-        doc.addImage(imgInfo.dataUrl, 'JPEG', margin, y, drawW, drawH);
-        y += drawH + 8;
-        addLine();
-      }
-    }
-
-    // ── Symptom Answers ──
-    addText('Symptom Responses', 14, 'bold', [37, 99, 235]);
-    y += 1;
-    SYMPTOMS.forEach((s, i) => {
-      const answer = answers.symptoms[i] || 'Not answered';
-      addText(`•  ${s}:  ${answer}`, 9.5, 'normal', [51, 65, 85]);
-    });
-
-    y += 4;
-    addLine();
-
-    // ── Lifestyle Answers ──
-    addText('Lifestyle Responses', 14, 'bold', [37, 99, 235]);
-    y += 1;
-    LIFESTYLE_QUESTIONS.forEach((q, i) => {
-      const answer = answers.lifestyle[i] || 'Not answered';
-      addText(`•  ${q.question}:  ${answer}`, 9.5, 'normal', [51, 65, 85]);
-    });
-
-    y += 4;
-    addLine();
-
-    // ── Environmental Answers ──
-    addText('Environmental Responses', 14, 'bold', [37, 99, 235]);
-    y += 1;
-    ENVIRONMENTAL.forEach((e, i) => {
-      const answer = answers.environmental[i] || 'Not answered';
-      addText(`•  ${e}:  ${answer}`, 9.5, 'normal', [51, 65, 85]);
-    });
-
-    y += 8;
-    addLine();
-
-    // ── Disclaimer ──
-    addText('Disclaimer', 11, 'bold', [100, 116, 139]);
-    addText(
-      'This result is generated by S.A.F.E. (Sinus Assessment & Prevention Ecosystem) for screening purposes only. ' +
-      'It is not a medical diagnosis. Please consult an ENT specialist or qualified physician for professional medical advice.',
-      8.5, 'italic', [148, 163, 184]
-    );
-
-    return { doc, now };
-  };
-
-  const downloadResult = async () => {
-    const { doc, now } = await generatePDF();
     doc.save(`SAFE_Assessment_${now.toISOString().slice(0, 10)}.pdf`);
   };
 

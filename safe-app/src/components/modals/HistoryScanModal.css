@@ -198,3 +198,59 @@
   display: flex;
   justify-content: flex-end;
 }
+
+.details-section {
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  padding: 1rem;
+  background-color: var(--bg-main, #F8FAFC);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.details-section h4 {
+  margin-bottom: 0.5rem;
+  color: var(--text-main, var(--text-dark));
+}
+
+.details-section p {
+  margin: 0.25rem 0;
+}
+
+.detail-final-score {
+  font-weight: 700;
+}
+
+.history-mucus-preview {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.history-mucus-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-light);
+}
+
+.history-mucus-preview img {
+  max-width: 180px;
+  max-height: 140px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.details-actions {
+  margin-top: 0.875rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

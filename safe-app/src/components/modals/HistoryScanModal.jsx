@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, ChevronRight, Activity, Clock, ChevronDown } from 'lucide-react';
+import { Calendar, ChevronRight, Activity, Clock, ChevronDown, Download } from 'lucide-react';
 import './HistoryScanModal.css';
+import { generateAssessmentPDF } from './pdfHelper';
 
 const HistoryScanModal = () => {
   const [historyData, setHistoryData] = useState([]);
   const [expandedId, setExpandedId] = useState(null);
+  const [downloadingId, setDownloadingId] = useState(null);
 
   useEffect(() => {
     const saved = localStorage.getItem('sinus_assessment_history');
@@ -25,6 +27,37 @@ const HistoryScanModal = () => {
       case 'High Risk':
       case 'High': return 'var(--danger)';
       default: return 'var(--primary)';
+    }
+  };
+
+  const handleDownloadPDF = async (entry) => {
+    setDownloadingId(entry.id);
+    try {
+      const doc = await generateAssessmentPDF({
+        dateStr: entry.date,
+        timeStr: entry.time,
+        classification: entry.classification || entry.riskLevel,
+        finalScore: entry.finalScore,
+        maxScore: entry.maxScore,
+        scores: entry.scores || {},
+        mucusColorLabel: entry.mucusColorLabel,
+        mucusImageSrc: entry.mucusPhotoDataUrl,
+        symptomResponses: entry.responses?.symptoms,
+        lifestyleResponses: entry.responses?.lifestyle,
+        environmentalResponses: entry.responses?.environmental
+      });
+
+      const entryDate = typeof entry.id === 'number' ? new Date(entry.id) : new Date();
+      const dateTag = !isNaN(entryDate.getTime())
+        ? entryDate.toISOString().slice(0, 10)
+        : new Date().toISOString().slice(0, 10);
+
+      doc.save(`SAFE_Assessment_${dateTag}.pdf`);
+    } catch (err) {
+      console.error('Failed to download history PDF:', err);
+      alert('Failed to generate PDF. Please try again.');
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -83,17 +116,36 @@ const HistoryScanModal = () => {
                 </div>
 
                 {expandedId === entry.id && (
-                  <div className="details-section animate-fade-in" style={{ marginTop: '1rem', padding: '1rem', backgroundColor: 'var(--bg-secondary)', borderRadius: '8px', fontSize: '0.9rem' }}>
-                    <h4 style={{ marginBottom: '0.5rem', color: 'var(--text-main)' }}>Assessment Details</h4>
-                    {entry.maxScore && <p style={{ margin: '0.25rem 0', fontWeight: 'bold' }}>Final Score: {entry.finalScore} / {entry.maxScore}</p>}
-                    <p style={{ margin: '0.25rem 0' }}><strong>Symptoms Score:</strong> {entry.maxScore ? `${entry.scores.symptoms} / 150` : `${entry.scores.symptoms}%`}</p>
-                    <p style={{ margin: '0.25rem 0' }}><strong>Lifestyle Score:</strong> {entry.maxScore ? `${entry.scores.lifestyle} / 15` : `${entry.scores.lifestyle}%`}</p>
-                    <p style={{ margin: '0.25rem 0' }}><strong>Environment Score:</strong> {entry.maxScore ? `${entry.scores.environmental} / 28` : `${entry.scores.environmental}%`}</p>
+                  <div className="details-section animate-fade-in">
+                    <h4>Assessment Details</h4>
+                    {entry.maxScore && <p className="detail-final-score">Final Score: {entry.finalScore} / {entry.maxScore}</p>}
+                    <p><strong>Symptoms Score:</strong> {entry.maxScore ? `${entry.scores.symptoms} / 150` : `${entry.scores.symptoms}%`}</p>
+                    <p><strong>Lifestyle Score:</strong> {entry.maxScore ? `${entry.scores.lifestyle} / 15` : `${entry.scores.lifestyle}%`}</p>
+                    <p><strong>Environment Score:</strong> {entry.maxScore ? `${entry.scores.environmental} / 28` : `${entry.scores.environmental}%`}</p>
                     {entry.scores.mucus !== undefined ? (
-                      <p style={{ margin: '0.25rem 0' }}><strong>Mucus Scan Score:</strong> {entry.maxScore ? `${entry.scores.mucus} / 2` : `${entry.scores.mucus}%`} {entry.mucusColorLabel ? `(Detected: ${entry.mucusColorLabel})` : ''}</p>
+                      <p><strong>Mucus Scan Score:</strong> {entry.maxScore ? `${entry.scores.mucus} / 2` : `${entry.scores.mucus}%`} {entry.mucusColorLabel ? `(Detected: ${entry.mucusColorLabel})` : ''}</p>
                     ) : (
-                      <p style={{ margin: '0.25rem 0' }}><strong>Mucus Scan Score:</strong> Not assessed</p>
+                      <p><strong>Mucus Scan Score:</strong> Not assessed</p>
                     )}
+
+                    {entry.mucusPhotoDataUrl && (
+                      <div className="history-mucus-preview">
+                        <span className="history-mucus-label">Uploaded Mucus Photo:</span>
+                        <img src={entry.mucusPhotoDataUrl} alt="Saved mucus sample" />
+                      </div>
+                    )}
+
+                    <div className="details-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleDownloadPDF(entry)}
+                        disabled={downloadingId === entry.id}
+                      >
+                        <Download size={16} />
+                        {downloadingId === entry.id ? 'Generating PDF...' : 'Download PDF'}
+                      </button>
+                    </div>
                   </div>
                 )}
 
