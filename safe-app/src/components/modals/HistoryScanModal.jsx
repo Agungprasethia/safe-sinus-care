@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, ChevronRight, Activity, Clock, ChevronDown, Download } from 'lucide-react';
+import { Calendar, ChevronRight, Activity, Clock, ChevronDown, Download, MessageCircle, Mail } from 'lucide-react';
 import './HistoryScanModal.css';
 import { generateAssessmentPDF } from './pdfHelper';
+import { sendAssessmentEmail, sendAssessmentWhatsApp } from './emailHelper';
 
 const HistoryScanModal = () => {
   const [historyData, setHistoryData] = useState([]);
   const [expandedId, setExpandedId] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
+  const [sendingEmailId, setSendingEmailId] = useState(null);
 
   useEffect(() => {
     const saved = localStorage.getItem('sinus_assessment_history');
@@ -28,6 +30,53 @@ const HistoryScanModal = () => {
       case 'High': return 'var(--danger)';
       default: return 'var(--primary)';
     }
+  };
+
+  const buildSharePayload = (entry) => {
+    const symptomsObj = {};
+    const symptomsList = [];
+    (entry.responses?.symptoms || []).forEach((item, idx) => {
+      symptomsList.push(item.label);
+      symptomsObj[idx] = item.answer;
+    });
+
+    const lifestyleObj = {};
+    const lifestyleQuestions = [];
+    (entry.responses?.lifestyle || []).forEach((item, idx) => {
+      lifestyleQuestions.push({ question: item.label });
+      lifestyleObj[idx] = item.answer;
+    });
+
+    const envObj = {};
+    const environmentalList = [];
+    (entry.responses?.environmental || []).forEach((item, idx) => {
+      environmentalList.push(item.label);
+      envObj[idx] = item.answer;
+    });
+
+    return {
+      date: entry.date,
+      time: entry.time,
+      classification: entry.classification || entry.riskLevel || 'ASSESSED',
+      finalScore: entry.finalScore ?? 'N/A',
+      maxScore: entry.maxScore || 100,
+      scores: {
+        symptoms: entry.scores?.symptoms ?? 0,
+        lifestyle: entry.scores?.lifestyle ?? 0,
+        environmental: entry.scores?.environmental ?? 0,
+        mucus: entry.scores?.mucus ?? 0
+      },
+      mucusColorLabel: entry.mucusColorLabel,
+      symptoms: symptomsObj,
+      lifestyle: lifestyleObj,
+      environmental: envObj,
+      symptomsList,
+      lifestyleQuestions,
+      environmentalList,
+      symptomAnswers: (entry.responses?.symptoms || []).map(r => `${r.label}: ${r.answer}`).join('\n') || 'N/A',
+      lifestyleAnswers: (entry.responses?.lifestyle || []).map(r => `${r.label}: ${r.answer}`).join('\n') || 'N/A',
+      environmentalAnswers: (entry.responses?.environmental || []).map(r => `${r.label}: ${r.answer}`).join('\n') || 'N/A'
+    };
   };
 
   const handleDownloadPDF = async (entry) => {
@@ -58,6 +107,25 @@ const HistoryScanModal = () => {
       alert('Failed to generate PDF. Please try again.');
     } finally {
       setDownloadingId(null);
+    }
+  };
+
+  const handleSendWhatsApp = (entry) => {
+    sendAssessmentWhatsApp(buildSharePayload(entry));
+  };
+
+  const handleSendEmail = async (entry) => {
+    setSendingEmailId(entry.id);
+    try {
+      const res = await sendAssessmentEmail(buildSharePayload(entry));
+      if (!(res && res.fallback)) {
+        alert('Assessment result sent successfully to jesselynidelia67@gmail.com!');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Failed to send email. Please check your connection or download the PDF.');
+    } finally {
+      setSendingEmailId(null);
     }
   };
 
@@ -138,12 +206,29 @@ const HistoryScanModal = () => {
                     <div className="details-actions">
                       <button
                         type="button"
-                        className="btn btn-secondary btn-sm"
+                        className="btn btn-secondary history-action-btn"
                         onClick={() => handleDownloadPDF(entry)}
                         disabled={downloadingId === entry.id}
                       >
                         <Download size={16} />
-                        {downloadingId === entry.id ? 'Generating PDF...' : 'Download PDF'}
+                        {downloadingId === entry.id ? 'Generating...' : 'Download PDF'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-whatsapp history-action-btn"
+                        onClick={() => handleSendWhatsApp(entry)}
+                      >
+                        <MessageCircle size={16} />
+                        Send to WhatsApp
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-email history-action-btn"
+                        onClick={() => handleSendEmail(entry)}
+                        disabled={sendingEmailId === entry.id}
+                      >
+                        <Mail size={16} />
+                        {sendingEmailId === entry.id ? 'Sending...' : 'Send to Doctor (Email)'}
                       </button>
                     </div>
                   </div>

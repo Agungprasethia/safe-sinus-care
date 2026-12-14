@@ -250,7 +250,47 @@
   padding-top: 0.75rem;
   border-top: 1px solid var(--border);
   display: flex;
-  justify-content: flex-start;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.history-action-btn {
+  flex: 1 1 100%;
+  justify-content: center;
+  border-radius: var(--radius-full, 9999px) !important;
+  font-size: 0.8125rem;
+  padding: 0.625rem 1rem;
+  min-height: 40px;
+}
+
+@media (min-width: 480px) {
+  .history-action-btn {
+    flex: 1 1 auto;
+  }
+}
+
+.details-actions .btn-whatsapp {
+  background-color: #25D366;
+  color: #fff;
+}
+
+.details-actions .btn-whatsapp:hover {
+  background-color: #1DA851;
+  transform: translateY(-1px);
+}
+
+.details-actions .btn-email {
+  background-color: #EA4335;
+  color: #fff;
+}
+
+.details-actions .btn-email:hover {
+  background-color: #D93025;
+  transform: translateY(-1px);
+}
+
+.details-actions .btn-email:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
 }

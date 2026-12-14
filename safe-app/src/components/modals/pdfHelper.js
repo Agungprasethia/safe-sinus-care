@@ -9,6 +9,18 @@ export const loadImageForPDF = (src, maxDim = 800, quality = 0.85) => {
       resolve(null);
       return;
     }
+
+    let objectUrl = null;
+    const resolvedSrc = typeof src === 'string'
+      ? src
+      : (objectUrl = URL.createObjectURL(src));
+
+    const cleanup = () => {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+
     const img = new Image();
     img.onload = () => {
       try {
@@ -26,18 +38,24 @@ export const loadImageForPDF = (src, maxDim = 800, quality = 0.85) => {
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        cleanup();
         resolve({
-          dataUrl: canvas.toDataURL('image/jpeg', quality),
+          dataUrl,
           width: w,
           height: h
         });
       } catch (err) {
         console.error('Failed to process mucus image for PDF:', err);
+        cleanup();
         resolve(null);
       }
     };
-    img.onerror = () => resolve(null);
-    img.src = src;
+    img.onerror = () => {
+      cleanup();
+      resolve(null);
+    };
+    img.src = resolvedSrc;
   });
 };
 
@@ -228,3 +246,4 @@ export const generateAssessmentPDF = async ({
 
   return doc;
 };
+

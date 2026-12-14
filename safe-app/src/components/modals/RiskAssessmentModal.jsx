@@ -307,7 +307,7 @@ const RiskAssessmentModal = () => {
         mucus: answers.mucusResult ? calcMucusPoints() : undefined
       },
       mucusColorLabel: finalMucusLabel,
-      mucusImageSrc: answers.mucusPreview,
+      mucusImageSrc: answers.mucusPreview || answers.mucusImage,
       symptomResponses: SYMPTOMS.map((label, i) => ({ label, answer: answers.symptoms[i] || 'Not answered' })),
       lifestyleResponses: LIFESTYLE_QUESTIONS.map((q, i) => ({ label: q.question, answer: answers.lifestyle[i] || 'Not answered' })),
       environmentalResponses: ENVIRONMENTAL.map((label, i) => ({ label, answer: answers.environmental[i] || 'Not answered' }))
